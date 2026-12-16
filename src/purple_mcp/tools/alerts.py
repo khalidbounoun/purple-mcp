@@ -98,9 +98,11 @@ LIST_ALERTS_DESCRIPTION: Final[str] = dedent(
                    - "MY_TEAM": Only alerts assigned to user's team
         fields: Optional JSON string containing an array of field names to return.
                 If not specified, returns all default fields (including dataSources).
-                Use minimal fields like '["id"]' when paging through intermediate results.
+                Use minimal fields like '["id"]' when paging through intermediate results
+                whose contents do not need to be evaluated.
 
-                Available fields:
+                Available fields (response field names, which can differ from search_alerts
+                filter IDs; "alertName", "alertNoteExists" and "createdAt" are not selectable):
                 - Basic: "id", "externalId", "severity", "status", "name", "description"
                 - Timing: "detectedAt", "firstSeenAt", "lastSeenAt"
                 - Analysis: "analystVerdict", "classification", "confidenceLevel"
@@ -147,7 +149,8 @@ LIST_ALERTS_DESCRIPTION: Final[str] = dedent(
         - Cursor pagination is SEQUENTIAL ONLY - you cannot skip to arbitrary positions
           (e.g., cannot jump directly to "the 1532nd alert")
         - When paging through many results to reach a specific position, use
-          fields=["id"] for intermediate pages to conserve context window
+          fields=["id"] for intermediate pages to conserve context window, unless
+          the contents of those pages need to be evaluated
         - Use the totalCount field to understand the full result set size
 
     Raises:
@@ -160,7 +163,10 @@ SEARCH_ALERTS_DESCRIPTION: Final[str] = dedent(
     """
     Search alerts using advanced filters and criteria.
 
-    If a user is asking a "how many" type query, set the "first" field to 1 - "totalCount" is returned for any query.
+    If a user is asking a "how many" type query that the filters below fully cover, set the "first"
+    field to 1 and use "totalCount" (when available). If results must also be matched client-side
+    (e.g. on description), totalCount only counts the candidates: page through all results and
+    count the matches locally.
 
     Args:
         filters: JSON string containing an array of filter objects (optional).
@@ -172,7 +178,11 @@ SEARCH_ALERTS_DESCRIPTION: Final[str] = dedent(
                 Common Field Names (flattened camelCase):
                 - Core: "id", "severity", "status", "alertName", "detectedAt", "createdAt"
                 - Analysis: "analystVerdict", "assigneeUserId", "assigneeFullName", "alertNoteExists"
-                - Context: "storylineId", "description"
+                - Context: "storylineId"
+
+                "description" is not supported as a filter field. To search descriptions, apply
+                the supported filters (e.g. a time range), include "description" in the returned
+                fields and match it locally on every page.
 
                 Filter Types and Required Keys:
 
@@ -229,6 +239,12 @@ SEARCH_ALERTS_DESCRIPTION: Final[str] = dedent(
                 If not specified, returns all default fields (including dataSources).
                 See list_alerts for available fields and dataSources behavior.
 
+                Filter IDs and response field names differ: use "name" for the alert name,
+                "noteExists" for note presence and "assignee" for assignee details
+                (not "assigneeUserId"/"assigneeFullName"). "createdAt" can be used to filter but
+                cannot be selected; "detectedAt" returns the detection time, which is not
+                the creation time.
+
                 IMPORTANT - dataSources field behavior:
                 - When fields=None (default): dataSources is INCLUDED automatically
                 - When fields is provided: dataSources is ONLY included if explicitly requested
@@ -236,7 +252,9 @@ SEARCH_ALERTS_DESCRIPTION: Final[str] = dedent(
 
     Performance Note:
         When paging through many results, use fields='["id"]' for intermediate pages
-        to conserve context window space. Use totalCount to gauge result set size.
+        to conserve context window space, unless their contents need to be evaluated
+        (for local matching, request the required fields on every page).
+        Use totalCount to gauge result set size.
 
     Returns:
         Filtered list of alerts in JSON format.
